@@ -7,16 +7,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 
-const OIDC_PROVIDER = "custom:app-oidc" as Parameters<typeof supabase.auth.signInWithOAuth>[0]["provider"];
-const OIDC_AUTO_KEY = "svd_oidc_auto_attempted";
-
-function lerErroOAuthNaUrl(): string | null {
-  const params = new URLSearchParams(window.location.search);
-  const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ""));
-  const err = params.get("error_description") ?? hashParams.get("error_description") ?? params.get("error") ?? hashParams.get("error");
-  return err ? decodeURIComponent(err.replace(/\+/g, " ")) : null;
-}
-
 export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
@@ -37,50 +27,11 @@ function AuthPage() {
   const [email, setEmail] = useState("");
   const [senha, setSenha] = useState("");
   const [enviando, setEnviando] = useState(false);
-  const [entrandoPortal, setEntrandoPortal] = useState(false);
-
-  async function entrarComPortal(automatico = false) {
-    setEntrandoPortal(true);
-    try {
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: OIDC_PROVIDER,
-        options: {
-          redirectTo: window.location.origin,
-          scopes: "openid email profile",
-        },
-      });
-      if (error) throw error;
-    } catch (err) {
-      setEntrandoPortal(false);
-      if (!automatico) {
-        toast.error(err instanceof Error ? err.message : "Não foi possível conectar ao Portal Grupo SVD.");
-      }
-    }
-  }
 
   useEffect(() => {
-    let ativo = true;
-    const erroUrl = lerErroOAuthNaUrl();
-    if (erroUrl) {
-      sessionStorage.setItem(OIDC_AUTO_KEY, "1");
-      toast.error(`Não foi possível entrar pelo Portal Grupo SVD: ${erroUrl}`);
-    }
-
     supabase.auth.getUser().then(({ data }) => {
-      if (!ativo) return;
-      if (data.user) {
-        navigate({ to: "/", replace: true });
-        return;
-      }
-      if (!erroUrl && !sessionStorage.getItem(OIDC_AUTO_KEY)) {
-        sessionStorage.setItem(OIDC_AUTO_KEY, "1");
-        void entrarComPortal(true);
-      }
+      if (data.user) navigate({ to: "/", replace: true });
     });
-
-    return () => {
-      ativo = false;
-    };
   }, [navigate]);
 
   async function enviar(ev: React.FormEvent) {
@@ -122,16 +73,6 @@ function AuthPage() {
             {modo === "entrar" ? "Entre para acessar os extratos da equipe." : "Crie seu acesso com e-mail e senha."}
           </p>
         </div>
-        <div className="space-y-4">
-          <Button type="button" className="w-full" disabled={entrandoPortal || enviando} onClick={() => void entrarComPortal(false)}>
-            {entrandoPortal ? "Redirecionando para o Portal..." : "Entrar com o Portal Grupo SVD"}
-          </Button>
-          <div className="relative flex items-center justify-center">
-            <span className="w-full border-t border-border" />
-            <span className="bg-card px-2 text-xs uppercase tracking-wider text-muted-foreground">ou</span>
-            <span className="w-full border-t border-border" />
-          </div>
-        </div>
         <form onSubmit={enviar} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="email">E-mail</Label>
@@ -141,7 +82,7 @@ function AuthPage() {
             <Label htmlFor="senha">Senha</Label>
             <Input id="senha" type="password" required minLength={6} autoComplete={modo === "entrar" ? "current-password" : "new-password"} value={senha} onChange={(e) => setSenha(e.target.value)} />
           </div>
-          <Button type="submit" variant="outline" className="w-full" disabled={enviando || entrandoPortal}>
+          <Button type="submit" className="w-full" disabled={enviando}>
             {enviando ? "Aguarde..." : modo === "entrar" ? "Entrar" : "Criar conta"}
           </Button>
         </form>
