@@ -1,6 +1,55 @@
 import { describe, expect, it } from "vitest";
-import { parseLinhas, saldoDiario, type Extrato } from "./parser";
+import { parseLinhas, saldoDiario, type Extrato, type Linha } from "./parser";
 import { ultimoSaldoExtrato } from "../tratativas";
+
+describe("Omni saldo da conta + limite", () => {
+  const linhas: Linha[] = [
+    [{ x: 0, text: "Omni" }],
+    [{ x: 0, text: "Período de Pesquisa: 10/12/2026 à 10/12/2026" }],
+    [{ x: 0, text: "10/12" }, { x: 50, text: "SALDO ANTERIOR" }, { x: 400, text: "R$ 15,74" }],
+    [{ x: 0, text: "10/12" }, { x: 50, text: "PIX RECEBIDO MESMA TITULARIDADE" }, { x: 300, text: "R$ 29.542,00" }, { x: 400, text: "R$ 29.557,74" }],
+    [{ x: 0, text: "10/12" }, { x: 50, text: "TARIFA PIX PJ TAR PIX - MESMA TIT" }, { x: 300, text: "-R$ 9,90" }, { x: 400, text: "R$ 5,84" }],
+    [{ x: 0, text: "10/12" }, { x: 50, text: "PIX ENVIADO - MESMA TITULARIDADE" }, { x: 300, text: "-R$ 29.542,00" }, { x: 400, text: "R$ 15,74" }],
+    [{ x: 0, text: "10/12" }, { x: 50, text: "PIX RECEBTO DIFERENTE TITULARIDADE" }, { x: 300, text: "R$ 12.214,00" }, { x: 400, text: "R$ 12.219,84" }],
+    [{ x: 0, text: "10/12" }, { x: 50, text: "SALDO DA CONTA" }, { x: 400, text: "R$ 12.219,84" }],
+    [{ x: 50, text: "LIMITE CONTRATUAL" }, { x: 400, text: "R$ 0,00" }],
+    [{ x: 50, text: "SALDO DA CONTA + LIMITE" }, { x: 400, text: "R$ 12.219,84" }],
+  ];
+  it("usa o fechamento da última linha do anexo e mantém os quatro lançamentos", () => {
+    const e = parseLinhas(linhas, "10.121.pdf");
+    expect(e.saldoInicial).toBe(15.74);
+    expect(e.saldoFinalInformado).toBe(12219.84);
+    expect(e.transacoes).toHaveLength(4);
+    expect(ultimoSaldoExtrato(e)).toEqual({ saldo: 12219.84, data: "2026-12-10", parcial: false });
+    expect(saldoDiario(e)[0]).toMatchObject({ informado: 12219.84, fechamento: 12219.84, ok: true });
+  });
+  it("prioriza o valor com limite mesmo quando difere do saldo da conta", () => {
+    const e = parseLinhas([...linhas.slice(0, -1), [{ x: 50, text: "SALDO DA CONTA + LIMITE R$ 13.219,84" }]], "omni.pdf");
+    expect(e.saldoFinalInformado).toBe(13219.84);
+    expect(e.saldosInformados).toEqual([{ data: "2026-12-10", saldo: 13219.84 }]);
+    expect(e.transacoes).toHaveLength(4);
+  });
+  it("associa o resumo sem lançamentos ao fim do período, não à emissão", () => {
+    const e = parseLinhas([
+      [{ x: 0, text: "Omni Data de emissão do extrato: 11/12/2026" }],
+      linhas[1] ?? [],
+      [{ x: 50, text: "SALDO DA CONTA + LIMITE" }, { x: 400, text: "-R$ 12.219,84" }],
+    ], "omni.pdf");
+    expect(e.saldosInformados).toEqual([{ data: "2026-12-10", saldo: -12219.84 }]);
+  });
+  it("mantém o resumo final quando a cadeia de saldos exige inverter a tabela", () => {
+    const e = parseLinhas([
+      linhas[0] ?? [], linhas[1] ?? [],
+      [{ x: 0, text: "10/12" }, { x: 50, text: "PIX RECEBIDO" }, { x: 300, text: "100,00" }, { x: 400, text: "115,74" }],
+      [{ x: 0, text: "10/12" }, { x: 50, text: "PIX ENVIADO" }, { x: 300, text: "-10,00" }, { x: 400, text: "15,74" }],
+      [{ x: 0, text: "10/12" }, { x: 50, text: "SALDO DA CONTA" }, { x: 400, text: "115,74" }],
+      [{ x: 50, text: "SALDO DA CONTA + LIMITE" }, { x: 400, text: "115,74" }],
+    ], "omni.pdf");
+    expect(e.transacoes.map((t) => t.tipo)).toEqual(["D", "C"]);
+    expect(e.saldoFinalInformado).toBe(115.74);
+    expect(e.saldosInformados).toEqual([{ data: "2026-12-10", saldo: 115.74 }]);
+  });
+});
 
 describe("Extrato sem fechamento", () => {
   it("lê saldo anterior e movimentações sem inventar um saldo informado", () => {

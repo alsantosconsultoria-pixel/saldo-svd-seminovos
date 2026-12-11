@@ -24,6 +24,7 @@ export interface Extrato {
   saldoInicial: number;
   dataSaldoInicial: string;
   saldoFinalInformado: number | null;
+  saldoFinalFonte?: "omni-conta-limite";
   saldosInformados: SaldoDia[];
   transacoes: Transacao[];
   futuros?: Transacao[];
@@ -133,6 +134,7 @@ export function parseLinhas(linhas: Linha[], arquivo: string, ocr = false): Extr
   let modoFuturo = false;
   let dataPendente: string | null = null; // data em linha própria (layout Caixa)
   let contaMax: number | null = null; // Santander: "Saldo de ContaMax" é o saldo final
+  let saldoOmni: number | null = null;
   let idxSaldoInicial = -1;
   let primeiroTxIdx = -1;
   const linhaSaldo: { t: Transacao; saldo: number }[] = [];
@@ -141,6 +143,14 @@ export function parseLinhas(linhas: Linha[], arquivo: string, ocr = false): Extr
 
   linhas.forEach((linha, i) => {
     const txt = textoLinhas[i]!.toUpperCase();
+    // Omni: o resumo sem data prevalece sobre os saldos da tabela,
+    // mesmo quando a ordem das movimentações provoca inversão abaixo.
+    if (banco === "Omni" && /SALDO DA CONTA\s*\+\s*LIMITE/.test(txt)) {
+      const valor = txt.match(/-?\s*R\$\s*(-?[\d.]+,\d{2})|(-?[\d.]+,\d{2})/);
+      const numero = valor?.[1] ?? valor?.[2];
+      if (numero) saldoOmni = brl(`${valor?.[0].trim().startsWith("-") && !numero.startsWith("-") ? "-" : ""}${numero}`);
+      return;
+    }
     if (/SALDO DE CONTAMAX|SALDO EM CONTA\b/.test(txt)) {
       const v = tokens(linha).filter((t) => RE_VALOR.test(t.text));
       if (v.length) contaMax = brl(v.at(-1)!.text);
@@ -271,6 +281,12 @@ export function parseLinhas(linhas: Linha[], arquivo: string, ocr = false): Extr
     if (ultimaData) saldos.push({ data: ultimaData, saldo: contaMax });
     saldoFinal = contaMax;
   }
+  if (saldoOmni !== null) {
+    const periodo = textoTotal.match(/Per[ií]odo de Pesquisa:?\s*(\d{2}\/\d{2}\/\d{4})\s*[aà-]\s*(\d{2}\/\d{2}\/\d{4})/i)?.[2];
+    const ultimaData = periodo ? iso(periodo) : [...saldos.map((s) => s.data), ...tx.map((t) => t.data), dataSaldoInicial].filter(Boolean).sort().at(-1);
+    if (ultimaData) saldos.push({ data: ultimaData, saldo: saldoOmni });
+    saldoFinal = saldoOmni;
+  }
 
   // sem saldo inicial explícito: deduz pelo fechamento do primeiro dia informado
   if (saldoInicial === null) {
@@ -296,6 +312,7 @@ export function parseLinhas(linhas: Linha[], arquivo: string, ocr = false): Extr
     saldoInicial,
     dataSaldoInicial,
     saldoFinalInformado: saldoFinal,
+    ...(saldoOmni !== null ? { saldoFinalFonte: "omni-conta-limite" as const } : {}),
     saldosInformados: [...porDia].map(([data, saldo]) => ({ data, saldo })),
     transacoes: tx,
     futuros,

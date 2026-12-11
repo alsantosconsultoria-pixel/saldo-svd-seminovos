@@ -158,7 +158,12 @@ export function mesclar(lista: Extrato[], novo: Extrato): Extrato[] {
   const txNovas = novo.transacoes.filter((t) => !dias.has(t.data));
   const saldosNovos = novo.saldosInformados.filter((s) => !dias.has(s.data));
   const transacoes = [...atual.transacoes, ...txNovas].sort((a, b) => a.data.localeCompare(b.data));
-  const saldosInformados = [...atual.saldosInformados, ...saldosNovos].sort((a, b) => a.data.localeCompare(b.data));
+  // Reimportar um resumo Omni corrigido atualiza apenas seu fechamento,
+  // sem duplicar movimentações nem apagar datas fora do novo extrato.
+  const resumoOmni = novo.banco === "Omni" && novo.saldoFinalFonte === "omni-conta-limite"
+    ? [...novo.saldosInformados].sort((a, b) => a.data.localeCompare(b.data)).at(-1)
+    : undefined;
+  const saldosInformados = [...atual.saldosInformados.filter((s) => s.data !== resumoOmni?.data), ...saldosNovos.filter((s) => s.data !== resumoOmni?.data), ...(resumoOmni ? [resumoOmni] : [])].sort((a, b) => a.data.localeCompare(b.data));
   // saldo inicial: o do extrato que começa antes
   const iniAtual = atual.dataSaldoInicial || transacoes[0]?.data || "9999";
   const iniNovo = novo.dataSaldoInicial || novo.transacoes[0]?.data || novo.saldosInformados[0]?.data || "9999";
