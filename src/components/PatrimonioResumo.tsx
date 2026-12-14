@@ -12,6 +12,7 @@ import type { Extrato } from '@/lib/extrato/parser';
 import type { Realizado } from '@/lib/realizado';
 import { fmt, fmtData } from '@/lib/extrato/store';
 import { PatrimonioDetalhado } from './Patrimonio';
+import { EstoqueCard } from './EstoqueCard';
 export function PatrimonioResumo(props:{lista:Extrato[];realizados:Realizado[];previsoes:TituloPatrimonio[];versao?:number}) {
   const hoje = new Date().toISOString().slice(0,10);
   const [de,setDe] = useState(`${hoje.slice(0,7)}-01`);
@@ -66,6 +67,7 @@ export function PatrimonioResumo(props:{lista:Extrato[];realizados:Realizado[];p
       <Button size="sm" variant="outline" onClick={()=>{setDe(modo==='mensal'?`${hoje.slice(0,7)}-01`:hoje);setAte(hoje);}}>Hoje</Button>
       <label className="flex h-9 items-center gap-2 text-sm"><Checkbox checked={previstos} onCheckedChange={v=>setPrevistos(v===true)}/>Incluir previsões</label>
     </section>
+    <EstoqueCard/>
     <div className="grid gap-4 border-b pb-5 sm:grid-cols-3"><div><p className="text-xs text-muted-foreground">Resultado gerencial do período</p><p className={`num mt-1 text-xl font-semibold ${matriz.total.total<0?'text-debit':'text-credit'}`}>{fmt(matriz.total.total)}</p></div><div><p className="text-xs text-muted-foreground">Categorias patrimoniais</p><p className="num mt-1 text-xl font-semibold">{grupos.length}</p></div><div><p className="text-xs text-muted-foreground">Variação · último {modo==='mensal'?'mês':'dia'} − primeiro</p><p className="num mt-1 text-xl font-semibold">{fmt(matriz.total.variacao)}</p></div></div>
     {erro?<p className="text-debit">Não foi possível carregar as associações do Patrimônio.</p>:carregando?<p className="text-muted-foreground">Carregando agrupamentos…</p>:!datas.length?<p className="text-debit">Selecione um período válido.</p>:<section className="min-w-0">
       <div className="mb-3 flex items-center justify-between gap-2"><div><h3 className="font-semibold">Composição por {modo==='mensal'?'competência':'data'}</h3><p className="text-xs text-muted-foreground">Valores em R$ · Despesas negativas · Variação = última coluna − primeira</p></div><div className="flex gap-1"><Button size="icon" variant="outline" aria-label="Datas anteriores" onClick={()=>scroll.current?.scrollBy({left:-420,behavior:'smooth'})}><ArrowLeft/></Button><Button size="icon" variant="outline" aria-label="Próximas datas" onClick={()=>scroll.current?.scrollBy({left:420,behavior:'smooth'})}><ArrowRight/></Button></div></div>
