@@ -10,6 +10,9 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { supabase } from "@/integrations/supabase/client";
+import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { buscarEstoque } from "@/lib/estoque.functions";
 import type { Extrato } from "@/lib/extrato/parser";
 import { fmt, fmtData } from "@/lib/extrato/store";
 import type { Realizado } from "@/lib/realizado";
@@ -149,6 +152,12 @@ export function PatrimonioDetalhado({ lista, realizados, previsoes, versao = 0 }
 
   const atualizarPremissa = <K extends keyof PremissasPatrimonio>(chave: K, valor: PremissasPatrimonio[K]) => setPremissas((p) => ({ ...p, [chave]: valor }));
   const atualizarComplemento = (chave: keyof ComplementosPatrimonio, valor: number) => setComplementos((c) => ({ ...c, [chave]: valor }));
+  const lerEstoque = useServerFn(buscarEstoque);
+  const estoqueQ = useQuery({ queryKey: ["estoque-central"], queryFn: () => lerEstoque(), staleTime: 5 * 60_000 });
+  const estoqueCentral = estoqueQ.data?.ok ? estoqueQ.data.data.total : null;
+  useEffect(() => {
+    if (estoqueCentral !== null) setComplementos((c) => (c.estoques === estoqueCentral ? c : { ...c, estoques: estoqueCentral }));
+  }, [estoqueCentral, complementos.estoques]);
   const semDados = lista.length === 0 && realizados.length === 0 && previsoes.length === 0 && Object.values(complementos).every((v) => v === 0);
 
   if (!snapA || !snapB) {
@@ -282,7 +291,7 @@ export function PatrimonioDetalhado({ lista, realizados, previsoes, versao = 0 }
 
       <Card className="p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2"><div><h3 className="font-semibold">Saldos complementares</h3><p className="text-xs text-muted-foreground">Preencha somente valores confirmados; a base atual não os contém</p></div><Button variant="ghost" size="sm" onClick={() => setComplementos(COMPLEMENTOS_INICIAIS)}>Zerar complementos</Button></div>
-        <div className="grid gap-4 sm:grid-cols-2"><ConfigNumero id="comp-est" rotulo="Estoques" sufixo="R$" max={999999999999} passo={0.01} valor={complementos.estoques} aoMudar={(v) => atualizarComplemento("estoques", v)} /><ConfigNumero id="comp-imo" rotulo="Imobilizado" sufixo="R$" max={999999999999} passo={0.01} valor={complementos.imobilizado} aoMudar={(v) => atualizarComplemento("imobilizado", v)} /><ConfigNumero id="comp-out" rotulo="Outros ativos circulantes" sufixo="R$" max={999999999999} passo={0.01} valor={complementos.outrosAtivos} aoMudar={(v) => atualizarComplemento("outrosAtivos", v)} /><ConfigNumero id="comp-pnc" rotulo="Passivo de longo prazo" sufixo="R$" max={999999999999} passo={0.01} valor={complementos.passivoLongoPrazo} aoMudar={(v) => atualizarComplemento("passivoLongoPrazo", v)} /><ConfigNumero id="cap-social" rotulo="Capital social" sufixo="R$" max={999999999999} passo={0.01} valor={complementos.capitalSocial} aoMudar={(v) => atualizarComplemento("capitalSocial", v)} /><ConfigNumero id="res-acum" rotulo="Reserva legal já constituída" sufixo="R$" max={999999999999} passo={0.01} valor={complementos.reservaLegalAcumulada} aoMudar={(v) => atualizarComplemento("reservaLegalAcumulada", v)} /></div>
+        <div className="grid gap-4 sm:grid-cols-2">{estoqueCentral !== null ? <div className="space-y-1.5 text-xs font-medium text-muted-foreground"><span>Estoques · base Pedido de Venda</span><div className="flex h-9 items-center justify-end rounded-md border bg-muted/40 px-3 text-sm font-semibold text-foreground num">{fmt(estoqueCentral)}</div></div> : <ConfigNumero id="comp-est" rotulo="Estoques" sufixo="R$" max={999999999999} passo={0.01} valor={complementos.estoques} aoMudar={(v) => atualizarComplemento("estoques", v)} />}<ConfigNumero id="comp-imo" rotulo="Imobilizado" sufixo="R$" max={999999999999} passo={0.01} valor={complementos.imobilizado} aoMudar={(v) => atualizarComplemento("imobilizado", v)} /><ConfigNumero id="comp-out" rotulo="Outros ativos circulantes" sufixo="R$" max={999999999999} passo={0.01} valor={complementos.outrosAtivos} aoMudar={(v) => atualizarComplemento("outrosAtivos", v)} /><ConfigNumero id="comp-pnc" rotulo="Passivo de longo prazo" sufixo="R$" max={999999999999} passo={0.01} valor={complementos.passivoLongoPrazo} aoMudar={(v) => atualizarComplemento("passivoLongoPrazo", v)} /><ConfigNumero id="cap-social" rotulo="Capital social" sufixo="R$" max={999999999999} passo={0.01} valor={complementos.capitalSocial} aoMudar={(v) => atualizarComplemento("capitalSocial", v)} /><ConfigNumero id="res-acum" rotulo="Reserva legal já constituída" sufixo="R$" max={999999999999} passo={0.01} valor={complementos.reservaLegalAcumulada} aoMudar={(v) => atualizarComplemento("reservaLegalAcumulada", v)} /></div>
       </Card>
     </div>
 
